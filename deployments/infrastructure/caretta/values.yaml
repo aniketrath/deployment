@@ -1,0 +1,9 @@
+grafana:
+  enabled: false
+
+rbac:
+  pspEnabled: false
+  sccEnabled: false
+
+victoria-metrics-single:
+  enabled: false

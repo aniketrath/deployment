@@ -7,6 +7,8 @@ spec:
   dependsOn:
     - name: namespaces
     - name: tailscale-operator
+    - name: infra-caretta
+    - name: infra-prometheus
   interval: 10m
   path: ./deployments/infrastructure/radar
   prune: true

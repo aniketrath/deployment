@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: caretta-metrics
+  namespace: caretta
+  labels:
+    app.kubernetes.io/name: caretta
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: caretta
+    app.kubernetes.io/instance: caretta
+  ports:
+    - name: metrics
+      port: 7117
+      protocol: TCP
+      targetPort: prom-metrics

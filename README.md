@@ -32,8 +32,8 @@ apps-infisical + infra-infisical-operator + infra-postgres
   + tailscale-operator -> apps-n8n
 apps-infisical -> apps-vaultwarden
 infra-postgres + infra-redis + tailscale-operator -> apps-immich
-apps-infisical + infra-prometheus + tailscale-operator -> infra-headlamp
-namespaces + tailscale-operator -> infra-radar
+namespaces -> infra-caretta
+infra-caretta + infra-prometheus + tailscale-operator -> infra-radar
 infra-kyverno -> infra-kyverno-policies
 ```
 
@@ -41,17 +41,21 @@ Postgres, Redis, and the Tailscale operator come up first. Infisical depends
 on all three (it needs the DB and needs Tailscale ingress for its own
 hostname). Vaultwarden depends on Infisical, since it fetches its admin token
 from Infisical at startup. Immich depends on Postgres, Redis, and Tailscale.
-Headlamp depends on Infisical, Prometheus, and Tailscale. Radar is deployed
-alongside Headlamp in both environments for evaluation and depends on the
-namespace and Tailscale operator. cert-manager and
+Radar depends on Caretta for live traffic metrics and the Tailscale operator
+for private browser access. Caretta runs a privileged eBPF agent on each
+eligible node. cert-manager and
 Kubescape are independent cluster infrastructure services. Kyverno policy
 resources are reconciled separately after Kyverno; their Kustomization uses
 `wait: false`.
 Kubescape enables continuous configuration and image-vulnerability scans,
 but leaves node and runtime scanning disabled by default. The Kyverno policies
 are audit-only, so they report findings without blocking workloads.
-Prometheus supplies seven days of local metric history to the Headlamp
-Prometheus plugin; Grafana and Alertmanager are not installed.
+Prometheus supplies seven days of local metric history and scrapes Caretta's
+per-node eBPF endpoints every five seconds. Radar reads those metrics from the
+existing Prometheus instance; Caretta's bundled VictoriaMetrics and Grafana
+are disabled. Flow visibility is connection-level telemetry, not packet capture,
+and traffic entering through Tailscale may be attributed to the in-cluster
+Tailscale proxy rather than the original tailnet client.
 
 ## Folder layout
 
@@ -84,17 +88,18 @@ Prometheus plugin; Grafana and Alertmanager are not installed.
 │   │   └── vaultwarden/
 │   ├── infrastructure/ [namespace]
 │   │   ├── cert-manager/ — certificate lifecycle controller and CRDs
-│   │   ├── headlamp/ — Kubernetes dashboard, retained while Radar is evaluated
+│   │   ├── caretta/ — eBPF service-traffic map and metrics backend
 │   │   ├── kubescape/ — continuous Kubernetes configuration and image scanning
 │   │   ├── kyverno/ — Kubernetes policy engine and audit-only policies
 │   │   ├── prometheus/ — single Prometheus server, kube-state-metrics, and node-exporter
-│   │   └── radar/ — Kubernetes dashboard, exposed through Tailscale
+│   │   └── radar/ — Kubernetes dashboard and Caretta traffic map via Tailscale
 │   └── tailscale/ [namespace]
 │       ├── helmrelease.yaml
 │       ├── helmrepository.yaml
 │       └── kustomization.yaml
 ├── namespaces/
 │   ├── applications.yaml
+│   ├── caretta.yaml
 │   ├── infrastructure.yaml
 │   └── tailscale.yaml
 └── scripts/
@@ -107,26 +112,29 @@ Prometheus plugin; Grafana and Alertmanager are not installed.
 
 - **Postgres** — shared database for apps that need one.
 - **Redis** — shared cache.
-- **Headlamp** — existing Kubernetes dashboard, retained while Radar is
-  evaluated. It remains exposed through Tailscale ingress and includes the
-  Flux and Prometheus plugins.
-- **Radar** — additional Kubernetes dashboard installed via a pinned Helm
-  chart and exposed at the `radar` Tailscale hostname. Application login is
-  disabled; access relies on the private tailnet. Its default cluster-wide
-  permissions are read-only, with pod-log viewing enabled; secrets, RBAC
-  graph, exec, port-forward, and Helm write permissions are disabled.
+- **Radar** — Kubernetes dashboard installed via a pinned Helm chart and
+  exposed at the `radar` Tailscale hostname. Application login is disabled;
+  access relies on the private tailnet. Any tailnet user who can reach Radar
+  can see all cluster Secret data. It can read cluster Secrets, including
+  Helm release records, and inspect RBAC, admission configuration, node runtime,
+  logs, and metrics. It is not granted pod exec, port-forward, or Helm write
+  permissions.
+- **Caretta** — privileged eBPF DaemonSet observing Kubernetes network
+  connections across nodes. Prometheus scrapes its per-node metrics endpoints,
+  and Radar reads the data from Prometheus. Caretta's bundled metrics stack is
+  disabled. This provides a
+  live service-connection map, not packet contents or guaranteed original
+  tailnet-client attribution.
 - **Prometheus** — one server per cluster, with persistent 4 GiB storage,
   seven-day retention, kube-state-metrics, and node-exporter. It also scrapes
   kubelet/cAdvisor metrics for pod CPU, memory, network, and filesystem charts.
-  Grafana, Alertmanager, and Pushgateway are disabled. The Headlamp Prometheus
-  plugin auto-discovers the service; after deployment, enable metrics under
-  Headlamp Settings → Plugins → Prometheus for the selected cluster.
+  Grafana, Alertmanager, and Pushgateway are disabled.
 - **cert-manager** — certificate lifecycle controller, installed via its
   official OCI Helm chart. Issuers and certificate policies are configured
   separately for each cluster. This installs the controller in Kubernetes;
   it does not add packages to the NixOS host.
 - **Kubescape** — continuous Kubernetes configuration and image-vulnerability
-  scanning, surfaced through the Headlamp plugin. Persistent storage requires
+  scanning, surfaced through Radar's cluster views. Persistent storage requires
   a default StorageClass and at least 5 GiB of available capacity. Node and
   runtime detections and vulnerability relevancy are disabled in the initial
   configuration. This avoids deploying the node agent, which is incompatible
@@ -134,8 +142,8 @@ Prometheus plugin; Grafana and Alertmanager are not installed.
   vulnerability scanning remain enabled, but vulnerability results will not
   receive node-agent relevancy filtering. This installs the operator in
   Kubernetes, not on the NixOS host.
-- **Kyverno** — Kubernetes policy engine with its Headlamp plugin for viewing
-  policies, reports, and violations. The audit-only policies in
+- **Kyverno** — Kubernetes policy engine; policies, reports, and violations
+  are visible through Radar's cluster views. The audit-only policies in
   `deployments/infrastructure/kyverno/policies/` inspect application Pods for
   privileged containers, Pod-level non-root configuration, CPU/memory
   requests, mutable `latest` tags, missing health probes, and host access.
@@ -228,7 +236,6 @@ The manifests reference Kubernetes Secrets such as:
 
 - `clustercreds-postgres`
 - `clustercreds-infisical`
-- `headlamp-admin-token`
 
 The deployment repo does not contain secret payloads. Initial cluster
 credentials are provisioned out-of-band by the infrastructure repo or an
@@ -246,15 +253,15 @@ Run `make help` for the full list. Highlights:
 | `setup-prerequisites` | Adds Helm repos, installs the Reflector controller |
 | `reconcile-<tier>` | Forces Flux to reconcile a specific Kustomization now, e.g. `make reconcile-apps-infisical` |
 | `status-flux` | Shows all Kustomizations, HelmReleases, and sources |
-| `status-headlamp` / `creds-headlamp` | Inspect Headlamp / fetch its admin token |
 | `status-radar` | Inspect Radar pods, service, and Tailscale ingress |
+| `status-caretta` | Inspect Caretta eBPF agents and its metrics service |
 | `test` | Runs all local CI checks: yamllint, kubeconform (K8s + Flux CRD schemas), `kubectl kustomize` build validation, Flux `dependsOn` graph validation, Trivy scan |
 | `clean` | Full teardown: uninstalls Flux, deletes managed namespaces, strips lingering finalizers |
 
 ## CI (GitLab)
 
 Runs YAML lint, Kubernetes/Flux schema validation via kubeconform, Flux
-Kustomize/dependency validation, Helm template validation for Headlamp and Radar,
+Kustomize/dependency validation, Helm template validation for Radar and Caretta,
 and a Trivy configuration scan (with accepted-risk exceptions documented
 in `.trivyignore.yaml`). The Helm job currently skips external charts
 without an explicit chart mapping; it does not template every HelmRelease

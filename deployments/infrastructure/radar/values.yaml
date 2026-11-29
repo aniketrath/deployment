@@ -20,13 +20,16 @@ ingress:
 rbac:
   create: true
   helm: false
-  secrets: false
-  viewRBAC: false
-  viewWebhooks: false
-  viewAdmissionPolicies: false
-  viewNodeRuntime: false
+  secrets: true
+  viewRBAC: true
+  viewWebhooks: true
+  viewAdmissionPolicies: true
+  viewNodeRuntime: true
   podExec: false
   podLogs: true
   portForward: false
-  traffic: false
+  traffic: true
   metrics: true
+
+traffic:
+  prometheusUrl: http://prometheus-server.infrastructure.svc.cluster.local

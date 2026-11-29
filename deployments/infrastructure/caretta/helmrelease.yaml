@@ -1,22 +1,22 @@
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
-  name: headlamp
+  name: caretta
   namespace: flux-system
 spec:
   interval: 10m
   timeout: 15m
-  targetNamespace: infrastructure
-  releaseName: headlamp
+  targetNamespace: caretta
+  releaseName: caretta
   chart:
     spec:
-      chart: headlamp
-      version: "0.44.0"
+      chart: caretta
+      version: "0.0.16"
       sourceRef:
         kind: HelmRepository
-        name: headlamp
+        name: groundcover
         namespace: flux-system
   valuesFrom:
     - kind: ConfigMap
-      name: headlamp-values
+      name: caretta-values
       valuesKey: values.yaml
