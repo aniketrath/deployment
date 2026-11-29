@@ -1,21 +1,22 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: headlamp-ingress
+  name: radar
   namespace: infrastructure
 spec:
   ingressClassName: tailscale
   tls:
     - hosts:
-        - headlamp
-      secretName: headlamp-tls-cert
+        - radar
+      secretName: radar-tls-cert
   rules:
-    - http:
+    - host: radar
+      http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: headlamp
+                name: radar-auth-proxy
                 port:
-                  number: 80
+                  number: 8080

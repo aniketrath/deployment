@@ -28,6 +28,21 @@ spec:
       enabled: true
     prometheus-node-exporter:
       enabled: true
+    extraScrapeConfigs: |
+      - job_name: caretta
+        scrape_interval: 5s
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces:
+              names:
+                - caretta
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_name]
+            action: keep
+            regex: caretta-metrics
+          - source_labels: [__meta_kubernetes_endpoint_port_name]
+            action: keep
+            regex: metrics
     server:
       global:
         scrape_interval: 30s

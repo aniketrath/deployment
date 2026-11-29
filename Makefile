@@ -6,8 +6,8 @@ FLUX_PATH          ?= clusters/staging
 GITLAB_OWNER       ?= stackcraft
 GITLAB_REPO        ?= deployment
 GIT_BRANCH         ?= staging
-HEADLAMP_NAMESPACE ?= infrastructure
 RADAR_NAMESPACE    ?= infrastructure
+CARETTA_NAMESPACE  ?= caretta
 NAMESPACES_DIR     ?= namespaces
 DEPLOYMENTS_DIR    ?= deployments
 FLUX               ?= flux
@@ -42,7 +42,6 @@ help:
 	@echo "  bootstrap-flux        - Bootstrap Flux against this repo (GITLAB_TOKEN required)"
 	@echo "  clean                 - Full teardown: Flux, namespaces, finalizer stripping"
 	@echo "  clean-namespaces      - Delete all managed namespaces (Caution!)"
-	@echo "  creds-headlamp        - Retrieve Headlamp admin bearer token"
 	@echo "  deploy-namespaces     - Manually apply core namespaces (break-glass only; Flux owns this)"
 	@echo "  install-test-tools    - Install/verify local CLI tools needed by 'make test' (yamllint, kubeconform, trivy, PyYAML)"
 	@echo "  setup-kind-lb         - Install MetalLB and configure the production-simulation VIP pool"
@@ -50,8 +49,8 @@ help:
 	@echo "  reconcile-<tier>      - Force Flux to reconcile now (e.g. namespaces, infra-radar, apps-infisical)"
 	@echo "  setup-prerequisites   - Add all Helm repos and install cluster prerequisites (Reflector)"
 	@echo "  status-flux           - Check status of all Flux Kustomizations, HelmReleases, and sources"
-	@echo "  status-headlamp       - Check status of Headlamp pods, service, and ingress (deployed via Flux HelmRelease)"
-	@echo "  status-radar          - Check status of Radar pods, service, and Tailscale ingress"
+	@echo "  status-radar          - Check Radar, auth proxy, and Tailscale ingress status"
+	@echo "  status-caretta        - Check status of Caretta eBPF agents and metrics service"
 	@echo "  status-namespaces     - Check status of managed namespaces"
 	@echo "  test                  - Run all local CI checks (lint, schema + Flux CRD validation, Flux build/graph validation, security scan)"
 	@echo "  uninstall-flux        - Remove Flux controllers and CRDs (does NOT remove already-applied workloads)"
@@ -193,22 +192,19 @@ reconcile-%: check-cluster ## Force Flux to reconcile a specific tier now, e.g. 
 	@$(FLUX) reconcile kustomization $* --with-source
 
 # ==============================================================================
-# Kubernetes Dashboards (deployed via Flux HelmReleases)
+# Kubernetes observability (deployed via Flux HelmReleases)
 # Install/delete are owned by Flux's reconcile loop; these targets are for local
 # inspection only.
 # ==============================================================================
-.PHONY: status-headlamp status-radar creds-headlamp
-
-status-headlamp: check-cluster
-	@$(KUBECTL) get pods,svc,ingress -n $(HEADLAMP_NAMESPACE)
+.PHONY: status-radar status-caretta
 
 status-radar: check-cluster
-	@$(KUBECTL) get pods,svc,ingress -n $(RADAR_NAMESPACE) -l app.kubernetes.io/instance=radar
+	@$(KUBECTL) get pods,svc -n $(RADAR_NAMESPACE) -l app.kubernetes.io/instance=radar
+	@$(KUBECTL) get pods,svc -n $(RADAR_NAMESPACE) -l app.kubernetes.io/name=radar-auth-proxy
+	@$(KUBECTL) get ingress -n $(RADAR_NAMESPACE)
 
-creds-headlamp: check-cluster
-	@echo "Headlamp Admin Bearer Token:"
-	@$(KUBECTL) get secret headlamp-admin-token -n $(HEADLAMP_NAMESPACE) -o jsonpath='{.data.token}' | base64 --decode
-	@echo ""
+status-caretta: check-cluster
+	@$(KUBECTL) get pods,svc -n $(CARETTA_NAMESPACE) -o wide
 
 # ==============================================================================
 # Local Testing & Linting (Mirrors GitLab CI)
@@ -265,7 +261,7 @@ test: lint-yaml validate-schemas validate-flux scan-security ## Run all local CI
 # ==============================================================================
 .PHONY: clean
 
-# NOTE: Vaultwarden, Infisical, Postgres, Redis, Headlamp, and the Tailscale
+# NOTE: Vaultwarden, Infisical, Postgres, Redis, Radar, Caretta, and Tailscale
 # operator are all reconciled by Flux Kustomizations/HelmReleases now.
 # `uninstall-flux` removes the controllers but does NOT prune what they already
 # applied — clean-namespaces below is what actually removes the workloads,

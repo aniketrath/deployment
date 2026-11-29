@@ -1,0 +1,117 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: radar-auth-proxy
+  namespace: infrastructure
+data:
+  Caddyfile: |
+    :8080 {
+      handle /healthz {
+        respond 200
+      }
+
+      handle {
+        basic_auth {
+          admin {$RADAR_PASSWORD_HASH}
+        }
+
+        reverse_proxy radar.infrastructure.svc.cluster.local:9280 {
+          header_up X-Forwarded-User admin
+          header_up X-Forwarded-Groups radar-admin
+        }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: radar-auth-proxy
+  namespace: infrastructure
+  labels:
+    app.kubernetes.io/name: radar-auth-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: radar-auth-proxy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: radar-auth-proxy
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: caddy
+          image: caddy:2.10.2-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              export RADAR_PASSWORD_HASH="$(caddy hash-password --plaintext "$RADAR_PASSWD")"
+              exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+          env:
+            - name: RADAR_PASSWD
+              valueFrom:
+                secretKeyRef:
+                  name: radar-auth
+                  key: RADAR_PASSWD
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: caddyfile
+              mountPath: /etc/caddy
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /config
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: caddyfile
+          configMap:
+            name: radar-auth-proxy
+        - name: data
+          emptyDir: {}
+        - name: config
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
