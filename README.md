@@ -23,30 +23,30 @@ and startup probes prevent liveness checks from restarting a slow cold start.
 They do not limit CPU/memory or stagger pod starts, so resource sizing must be
 based on observed node capacity and workload usage.
 
-### Reconciliation order (staging)
+### Reconciliation dependencies (staging)
 
 ```text
-namespaces
-├── infra-postgres ─────┐
-├── infra-redis ────────┼──> apps-infisical ───> apps-vaultwarden
-├── tailscale-operator ─┼──> apps-immich
-├── infra-cert-manager
-├── infra-kubescape
-├── infra-kyverno
-├── infra-prometheus ────> infra-headlamp
-└── infra-headlamp <─────┘
+namespaces -> shared infrastructure
+infra-postgres + infra-redis + tailscale-operator -> apps-infisical
+apps-infisical + infra-infisical-operator + infra-postgres
+  + tailscale-operator -> apps-n8n
+apps-infisical -> apps-vaultwarden
+infra-postgres + infra-redis + tailscale-operator -> apps-immich
+apps-infisical + infra-prometheus + tailscale-operator -> infra-headlamp
+infra-kyverno -> infra-kyverno-policies
 ```
 
 Postgres, Redis, and the Tailscale operator come up first. Infisical depends
 on all three (it needs the DB and needs Tailscale ingress for its own
 hostname). Vaultwarden depends on Infisical, since it fetches its admin token
 from Infisical at startup. Immich depends on Postgres, Redis, and Tailscale.
-Headlamp depends on Infisical, Prometheus, and Tailscale. cert-manager,
-Kubescape, and Kyverno are independent cluster infrastructure services.
+Headlamp depends on Infisical, Prometheus, and Tailscale. cert-manager and
+Kubescape are independent cluster infrastructure services. Kyverno policy
+resources are reconciled separately after Kyverno; their Kustomization uses
+`wait: false`.
 Kubescape enables continuous configuration and image-vulnerability scans,
-but leaves node and runtime scanning disabled by default. Kyverno is installed
-without any policy resources, so it will not block workloads; audit reports
-require adding policies explicitly configured with `failureAction: Audit`.
+but leaves node and runtime scanning disabled by default. The Kyverno policies
+are audit-only, so they report findings without blocking workloads.
 Prometheus supplies seven days of local metric history to the Headlamp
 Prometheus plugin; Grafana and Alertmanager are not installed.
 
@@ -63,43 +63,26 @@ Prometheus plugin; Grafana and Alertmanager are not installed.
 ├── README.md
 ├── clusters/
 │   ├── staging/
+│   │   ├── apps-*.yaml
+│   │   ├── infra-*.yaml
 │   │   ├── namespaces.yaml
-│   │   ├── infra-postgres.yaml
-│   │   ├── infra-redis.yaml
-│   │   ├── infra-headlamp.yaml
 │   │   ├── tailscale.yaml
-│   │   ├── apps-infisical.yaml
-│   │   ├── apps-vaultwarden.yaml
 │   │   └── flux-system/
 │   │       ├── gotk-components.yaml
 │   │       ├── gotk-sync.yaml
 │   │       └── kustomization.yaml
 │   └── production/
-│       └── (mirrors staging/, generated via `make bootstrap-flux`)
+│       └── environment-specific reconciliation manifests
 ├── deployments/
 │   ├── applications/ [namespace]
 │   │   ├── infisical/
-│   │   │   ├── bootstrap.yaml
-│   │   │   ├── deployment.yaml
-│   │   │   ├── ingress.yaml
-│   │   │   ├── kustomization.yaml
-│   │   │   ├── rbac.yaml
-│   │   │   ├── script.hostname-discovery.yaml
-│   │   │   ├── service.yaml
-│   │   │   └── serviceaccount.yaml
+│   │   ├── immich/
+│   │   ├── n8n/
 │   │   └── vaultwarden/
-│   │   └── immich/
-│   │       ├── db-init.yaml
-│   │       ├── deployment.yaml
-│   │       ├── ingress.yaml
-│   │       ├── kustomization.yaml
-│   │       ├── machine-learning-deployment.yaml
-│   │       ├── pvc.yaml
-│   │       └── service.yaml
 │   ├── infrastructure/ [namespace]
 │   │   ├── cert-manager/ — certificate lifecycle controller and CRDs
 │   │   ├── kubescape/ — continuous Kubernetes configuration and image scanning
-│   │   ├── kyverno/ — Kubernetes policy engine; no policies installed by default
+│   │   ├── kyverno/ — Kubernetes policy engine and audit-only policies
 │   │   └── prometheus/ — single Prometheus server, kube-state-metrics, and node-exporter
 │   └── tailscale/ [namespace]
 │       ├── helmrelease.yaml
@@ -156,10 +139,13 @@ Prometheus plugin; Grafana and Alertmanager are not installed.
 
 - **Infisical** — self-hosted secrets manager. Ships with a `bootstrap.yaml`
   Job that idempotently creates its Postgres role/database on first run.
+- **n8n** — workflow automation deployed through a Flux HelmRelease. Uses
+  shared PostgreSQL and Redis, an n8n worker, persistent storage, Tailscale
+  ingress, and Infisical-synchronized application secrets.
 - **Vaultwarden** — self-hosted password manager (Bitwarden-compatible).
   Fetches its own admin token from Infisical at pod startup via a
   Kubernetes-auth login (no static secret ever stored in the cluster for
-  this token) — see `script.vaultwarden-bootstrap.yaml`.
+  this token) — see the Vaultwarden bootstrap script manifest.
 - **Immich** — self-hosted photo and video management. Uses the shared
   PostgreSQL and Redis services, stores its media library on a persistent
   volume (5 GiB in staging, 60 GiB in production), and is exposed over
@@ -214,11 +200,12 @@ the VIP-capable L2 network.
 
 ## Environments
 
-- **staging** — tracks the `staging` branch, path `clusters/staging`.
-- **production** — bootstrapped separately (`FLUX_PATH=clusters/production`,
-  its own branch). Deployed in the same dependency order as staging, with
-  Vaultwarden intentionally deployed last/after Infisical is confirmed
-  healthy, since it depends on Infisical being reachable.
+- **staging** — the checked-in Flux source tracks the `staging` branch and
+  reconciles `clusters/staging`.
+- **production** — environment manifests exist under `clusters/production`,
+  but the Flux bootstrap/controller manifests are not checked in there.
+  Select its branch and bootstrap path explicitly when bootstrapping; do not
+  assume it currently has the same checked-in source configuration as staging.
 
 Per-environment values (Infisical identity ID, project ID, environment
 name, etc.) are **not** hardcoded into `deployments/`. They're injected per
@@ -233,8 +220,11 @@ The manifests reference Kubernetes Secrets such as:
 - `clustercreds-infisical`
 - `headlamp-admin-token`
 
-These are expected to already exist in-cluster (created out-of-band, e.g.
-via Reflector or manually) — they are never committed to this repo.
+The deployment repo does not contain secret payloads. Initial cluster
+credentials are provisioned out-of-band by the infrastructure repo or an
+operator; application secrets are synchronized from Infisical where the
+manifests configure that integration. Check the target cluster's secret
+prerequisites before bootstrapping either environment.
 
 ## Makefile targets
 
@@ -252,17 +242,20 @@ Run `make help` for the full list. Highlights:
 
 ## CI (GitLab)
 
-Mirrors the local `make test` checks: YAML lint, Kubernetes/Flux CRD schema
-validation via kubeconform, Helm chart template validation for
-Helm-installed apps, and a Trivy security scan (with accepted-risk
-exceptions documented in `.trivyignore.yaml`).
+Runs YAML lint, Kubernetes/Flux schema validation via kubeconform, Flux
+Kustomize/dependency validation, Helm template validation for Headlamp,
+and a Trivy configuration scan (with accepted-risk exceptions documented
+in `.trivyignore.yaml`). The Helm job currently skips external charts
+without an explicit chart mapping; it does not template every HelmRelease
+(including n8n). The pipeline also runs GitLab secret detection.
 
 ## Bottom line
 
 - Git is the source of truth.
 - Flux is the controller that watches it.
-- Each environment (`staging`, `production`) is its own branch/path
-  combination bootstrapped independently.
+- Each environment uses an explicitly selected source ref and path.
+  Staging currently tracks `staging`; production's source ref must be
+  selected when it is bootstrapped.
 - Dependency ordering (`dependsOn`) guarantees infra → Infisical →
   Vaultwarden, so secrets exist before the apps that need them start.
 - Environment-specific values are injected at reconcile time via
