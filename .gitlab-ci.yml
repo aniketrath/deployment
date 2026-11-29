@@ -94,6 +94,7 @@ validate:helm-charts:
     - echo "==> Auto-discovering and validating Helm applications..."
     - |
       helm repo add headlamp https://kubernetes-sigs.github.io/headlamp/ --force-update
+      helm repo add skyhook https://skyhook-io.github.io/helm-charts/ --force-update
       helm repo update
 
       for dir in deployments/infrastructure/*; do
@@ -103,6 +104,9 @@ validate:helm-charts:
           case "$app" in
             headlamp)
               helm template "$app" headlamp/headlamp -f "$dir/values.yaml" > /dev/null
+              ;;
+            radar)
+              helm template "$app" skyhook/radar --version 1.22.1 -f "$dir/values.yaml" > /dev/null
               ;;
             *)
               echo "    (No external chart mapping defined for $app, skipping helm template)"
