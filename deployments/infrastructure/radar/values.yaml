@@ -1,21 +1,18 @@
 auth:
-  mode: none
+  mode: proxy
+  proxy:
+    userHeader: X-Forwarded-User
+    groupsHeader: X-Forwarded-Groups
 
 allowedHosts:
   - "*.ts.net"
 
 ingress:
-  enabled: true
-  className: tailscale
-  hosts:
-    - host: radar
-      paths:
-        - path: /
-          pathType: Prefix
-  tls:
-    - secretName: radar-tls-cert
-      hosts:
-        - radar
+  enabled: false
+
+serviceAccount:
+  create: false
+  name: radar
 
 rbac:
   create: true

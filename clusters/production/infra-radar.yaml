@@ -9,6 +9,7 @@ spec:
     - name: tailscale-operator
     - name: infra-caretta
     - name: infra-prometheus
+    - name: infra-radar-credentials
   interval: 10m
   path: ./deployments/infrastructure/radar
   prune: true

@@ -49,7 +49,7 @@ help:
 	@echo "  reconcile-<tier>      - Force Flux to reconcile now (e.g. namespaces, infra-radar, apps-infisical)"
 	@echo "  setup-prerequisites   - Add all Helm repos and install cluster prerequisites (Reflector)"
 	@echo "  status-flux           - Check status of all Flux Kustomizations, HelmReleases, and sources"
-	@echo "  status-radar          - Check status of Radar pods, service, and Tailscale ingress"
+	@echo "  status-radar          - Check Radar, auth proxy, and Tailscale ingress status"
 	@echo "  status-caretta        - Check status of Caretta eBPF agents and metrics service"
 	@echo "  status-namespaces     - Check status of managed namespaces"
 	@echo "  test                  - Run all local CI checks (lint, schema + Flux CRD validation, Flux build/graph validation, security scan)"
@@ -199,7 +199,9 @@ reconcile-%: check-cluster ## Force Flux to reconcile a specific tier now, e.g. 
 .PHONY: status-radar status-caretta
 
 status-radar: check-cluster
-	@$(KUBECTL) get pods,svc,ingress -n $(RADAR_NAMESPACE) -l app.kubernetes.io/instance=radar
+	@$(KUBECTL) get pods,svc -n $(RADAR_NAMESPACE) -l app.kubernetes.io/instance=radar
+	@$(KUBECTL) get pods,svc -n $(RADAR_NAMESPACE) -l app.kubernetes.io/name=radar-auth-proxy
+	@$(KUBECTL) get ingress -n $(RADAR_NAMESPACE)
 
 status-caretta: check-cluster
 	@$(KUBECTL) get pods,svc -n $(CARETTA_NAMESPACE) -o wide

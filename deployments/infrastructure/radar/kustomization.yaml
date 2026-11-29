@@ -4,6 +4,11 @@ kind: Kustomization
 resources:
   - helmrepository.yaml
   - helmrelease.yaml
+  - auth-proxy.yaml
+  - auth-proxy-service.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+  - radar-auth-rbac.yaml
 
 configMapGenerator:
   - name: radar-values

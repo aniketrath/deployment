@@ -33,7 +33,9 @@ apps-infisical + infra-infisical-operator + infra-postgres
 apps-infisical -> apps-vaultwarden
 infra-postgres + infra-redis + tailscale-operator -> apps-immich
 namespaces -> infra-caretta
-infra-caretta + infra-prometheus + tailscale-operator -> infra-radar
+apps-infisical + infra-infisical-operator -> infra-radar-credentials
+infra-caretta + infra-prometheus + tailscale-operator
+  + infra-radar-credentials -> infra-radar
 infra-kyverno -> infra-kyverno-policies
 ```
 
@@ -41,10 +43,11 @@ Postgres, Redis, and the Tailscale operator come up first. Infisical depends
 on all three (it needs the DB and needs Tailscale ingress for its own
 hostname). Vaultwarden depends on Infisical, since it fetches its admin token
 from Infisical at startup. Immich depends on Postgres, Redis, and Tailscale.
-Radar depends on Caretta for live traffic metrics and the Tailscale operator
-for private browser access. Caretta runs a privileged eBPF agent on each
-eligible node. cert-manager and
-Kubescape are independent cluster infrastructure services. Kyverno policy
+Radar's credentials are synchronized from Infisical before Radar starts;
+Radar also depends on Caretta for live traffic metrics and the Tailscale
+operator for private browser access. Caretta runs a privileged eBPF agent on
+each eligible node. cert-manager and Kubescape are independent cluster
+infrastructure services. Kyverno policy
 resources are reconciled separately after Kyverno; their Kustomization uses
 `wait: false`.
 Kubescape enables continuous configuration and image-vulnerability scans,
@@ -113,12 +116,21 @@ Tailscale proxy rather than the original tailnet client.
 - **Postgres** — shared database for apps that need one.
 - **Redis** — shared cache.
 - **Radar** — Kubernetes dashboard installed via a pinned Helm chart and
-  exposed at the `radar` Tailscale hostname. Application login is disabled;
-  access relies on the private tailnet. Any tailnet user who can reach Radar
-  can see all cluster Secret data. It can read cluster Secrets, including
+  exposed at the `radar` Tailscale hostname through a Basic Auth proxy
+  (`admin` / `RADAR_PASSWD` from Infisical). Radar trusts the proxy's
+  authenticated-user headers; the direct chart ingress is disabled, and a
+  NetworkPolicy permits Radar traffic only from the proxy. The production
+  Infisical project and `production` environment supply the password to both
+  clusters. Production uses its existing Infisical identity; staging uses its
+  existing Vaultwarden identity, which must be allowed to authenticate the
+  `radar` ServiceAccount in the `infrastructure` namespace and read
+  `RADAR_PASSWD` from the production project. Anyone who can authenticate to
+  Radar can see all cluster Secret data. It can read cluster Secrets, including
   Helm release records, and inspect RBAC, admission configuration, node runtime,
   logs, and metrics. It is not granted pod exec, port-forward, or Helm write
-  permissions.
+  permissions. Rotating `RADAR_PASSWD` in Infisical updates the Kubernetes
+  Secret; restart the `radar-auth-proxy` Deployment to activate the new
+  password.
 - **Caretta** — privileged eBPF DaemonSet observing Kubernetes network
   connections across nodes. Prometheus scrapes its per-node metrics endpoints,
   and Radar reads the data from Prometheus. Caretta's bundled metrics stack is
@@ -253,7 +265,7 @@ Run `make help` for the full list. Highlights:
 | `setup-prerequisites` | Adds Helm repos, installs the Reflector controller |
 | `reconcile-<tier>` | Forces Flux to reconcile a specific Kustomization now, e.g. `make reconcile-apps-infisical` |
 | `status-flux` | Shows all Kustomizations, HelmReleases, and sources |
-| `status-radar` | Inspect Radar pods, service, and Tailscale ingress |
+| `status-radar` | Inspect Radar, its auth proxy, service, and Tailscale ingress |
 | `status-caretta` | Inspect Caretta eBPF agents and its metrics service |
 | `test` | Runs all local CI checks: yamllint, kubeconform (K8s + Flux CRD schemas), `kubectl kustomize` build validation, Flux `dependsOn` graph validation, Trivy scan |
 | `clean` | Full teardown: uninstalls Flux, deletes managed namespaces, strips lingering finalizers |

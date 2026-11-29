@@ -1,0 +1,22 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: radar
+  namespace: infrastructure
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - radar
+      secretName: radar-tls-cert
+  rules:
+    - host: radar
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: radar-auth-proxy
+                port:
+                  number: 8080
