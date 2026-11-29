@@ -50,6 +50,9 @@ each eligible node. cert-manager and Kubescape are independent cluster
 infrastructure services. Kyverno policy
 resources are reconciled separately after Kyverno; their Kustomization uses
 `wait: false`.
+Every HelmRelease in the shared deployment manifests retries failed upgrades
+three times and rolls back to the last successful release, including after the
+final failed attempt. This does not change initial-install failure handling.
 Kubescape enables continuous configuration and image-vulnerability scans,
 but leaves node and runtime scanning disabled by default. The Kyverno policies
 are audit-only, so they report findings without blocking workloads.
