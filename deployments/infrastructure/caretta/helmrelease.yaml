@@ -8,6 +8,11 @@ spec:
   timeout: 15m
   targetNamespace: caretta
   releaseName: caretta
+  upgrade:
+    remediation:
+      retries: 3
+      strategy: rollback
+      remediateLastFailure: true
   chart:
     spec:
       chart: caretta

@@ -21,6 +21,8 @@ spec:
   upgrade:
     remediation:
       retries: 3
+      strategy: rollback
+      remediateLastFailure: true
   values:
     clusterName: ${CLUSTER_NAME}
     certificates:

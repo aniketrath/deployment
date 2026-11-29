@@ -19,5 +19,7 @@ spec:
   upgrade:
     remediation:
       retries: 3
+      strategy: rollback
+      remediateLastFailure: true
   values:
     installCRDs: true
