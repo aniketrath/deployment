@@ -43,11 +43,13 @@ Postgres, Redis, and the Tailscale operator come up first. Infisical depends
 on all three (it needs the DB and needs Tailscale ingress for its own
 hostname). Vaultwarden depends on Infisical, since it fetches its admin token
 from Infisical at startup. Immich depends on Postgres, Redis, and Tailscale.
-Radar's credentials are synchronized from Infisical before Radar starts;
-Radar also depends on Caretta for live traffic metrics and the Tailscale
-operator for private browser access. Caretta runs a privileged eBPF agent on
-each eligible node. cert-manager and Kubescape are independent cluster
-infrastructure services. Kyverno policy
+Radar's ServiceAccount and token-review permissions are applied before its
+chart and proxy. Infisical synchronizes the password asynchronously; until it
+does, the Tailscale Ingress already routes only to the unready auth proxy and
+the chart's direct ingress is disabled. Radar also depends on Caretta for live
+traffic metrics and the Tailscale operator for private browser access.
+Caretta runs a privileged eBPF agent on each eligible node. cert-manager and
+Kubescape are independent cluster infrastructure services. Kyverno policy
 resources are reconciled separately after Kyverno; their Kustomization uses
 `wait: false`.
 Every HelmRelease in the shared deployment manifests retries failed upgrades
@@ -125,11 +127,12 @@ Tailscale proxy rather than the original tailnet client.
   NetworkPolicy permits Radar traffic only from the proxy. The production
   Infisical project and `production` environment supply the password to both
   clusters. Production uses its existing Infisical identity; staging uses its
-  existing Vaultwarden identity, which must be allowed to authenticate the
-  `radar` ServiceAccount in the `infrastructure` namespace and read
-  `RADAR_PASSWD` from the production project. Radar's ServiceAccount is bound
-  to Kubernetes' `system:auth-delegator` role so Infisical Kubernetes auth can
-  validate its token. Anyone who can authenticate to
+  existing Vaultwarden identity. Both identities must allow the `radar`
+  ServiceAccount in the `infrastructure` namespace in their Kubernetes Auth
+  configuration and have read access to the production project. The currently
+  configured Token Reviewer JWT uses Radar's ServiceAccount, which is bound to
+  Kubernetes' `system:auth-delegator` role so Infisical can validate its token.
+  Anyone who can authenticate to
   Radar can see all cluster Secret data. It can read cluster Secrets, including
   Helm release records, and inspect RBAC, admission configuration, node runtime,
   logs, and metrics. It is not granted pod exec, port-forward, or Helm write
