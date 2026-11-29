@@ -46,6 +46,26 @@ spec:
         runAsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        - name: prepare-caddy
+          image: caddy:2.10.2-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - cp /usr/bin/caddy /caddy-bin/caddy && chmod 0755 /caddy-bin/caddy
+          securityContext:
+            runAsNonRoot: false
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: caddy-bin
+              mountPath: /caddy-bin
       containers:
         - name: caddy
           image: caddy:2.10.2-alpine
@@ -55,8 +75,8 @@ spec:
             - -ec
           args:
             - |
-              export RADAR_PASSWORD_HASH="$(caddy hash-password --plaintext "$RADAR_PASSWD")"
-              exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+              export RADAR_PASSWORD_HASH="$(/caddy-bin/caddy hash-password --plaintext "$RADAR_PASSWD")"
+              exec /caddy-bin/caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
           env:
             - name: RADAR_PASSWD
               valueFrom:
@@ -96,6 +116,9 @@ spec:
               drop:
                 - ALL
           volumeMounts:
+            - name: caddy-bin
+              mountPath: /caddy-bin
+              readOnly: true
             - name: caddyfile
               mountPath: /etc/caddy
               readOnly: true
@@ -106,6 +129,8 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
+        - name: caddy-bin
+          emptyDir: {}
         - name: caddyfile
           configMap:
             name: radar-auth-proxy
