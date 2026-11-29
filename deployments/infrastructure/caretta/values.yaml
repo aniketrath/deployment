@@ -5,5 +5,13 @@ rbac:
   pspEnabled: false
   sccEnabled: false
 
+resources:
+  requests:
+    cpu: 10m
+    memory: 128Mi
+  limits:
+    cpu: 150m
+    memory: 1Gi
+
 victoria-metrics-single:
   enabled: false
