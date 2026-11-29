@@ -1,0 +1,32 @@
+auth:
+  mode: none
+
+allowedHosts:
+  - "*.ts.net"
+
+ingress:
+  enabled: true
+  className: tailscale
+  hosts:
+    - host: radar
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: radar-tls-cert
+      hosts:
+        - radar
+
+rbac:
+  create: true
+  helm: false
+  secrets: false
+  viewRBAC: false
+  viewWebhooks: false
+  viewAdmissionPolicies: false
+  viewNodeRuntime: false
+  podExec: false
+  podLogs: true
+  portForward: false
+  traffic: false
+  metrics: true

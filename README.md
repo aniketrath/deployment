@@ -33,6 +33,7 @@ apps-infisical + infra-infisical-operator + infra-postgres
 apps-infisical -> apps-vaultwarden
 infra-postgres + infra-redis + tailscale-operator -> apps-immich
 apps-infisical + infra-prometheus + tailscale-operator -> infra-headlamp
+namespaces + tailscale-operator -> infra-radar
 infra-kyverno -> infra-kyverno-policies
 ```
 
@@ -40,7 +41,9 @@ Postgres, Redis, and the Tailscale operator come up first. Infisical depends
 on all three (it needs the DB and needs Tailscale ingress for its own
 hostname). Vaultwarden depends on Infisical, since it fetches its admin token
 from Infisical at startup. Immich depends on Postgres, Redis, and Tailscale.
-Headlamp depends on Infisical, Prometheus, and Tailscale. cert-manager and
+Headlamp depends on Infisical, Prometheus, and Tailscale. Radar is deployed
+alongside Headlamp in both environments for evaluation and depends on the
+namespace and Tailscale operator. cert-manager and
 Kubescape are independent cluster infrastructure services. Kyverno policy
 resources are reconciled separately after Kyverno; their Kustomization uses
 `wait: false`.
@@ -81,9 +84,11 @@ Prometheus plugin; Grafana and Alertmanager are not installed.
 │   │   └── vaultwarden/
 │   ├── infrastructure/ [namespace]
 │   │   ├── cert-manager/ — certificate lifecycle controller and CRDs
+│   │   ├── headlamp/ — Kubernetes dashboard, retained while Radar is evaluated
 │   │   ├── kubescape/ — continuous Kubernetes configuration and image scanning
 │   │   ├── kyverno/ — Kubernetes policy engine and audit-only policies
-│   │   └── prometheus/ — single Prometheus server, kube-state-metrics, and node-exporter
+│   │   ├── prometheus/ — single Prometheus server, kube-state-metrics, and node-exporter
+│   │   └── radar/ — Kubernetes dashboard, exposed through Tailscale
 │   └── tailscale/ [namespace]
 │       ├── helmrelease.yaml
 │       ├── helmrepository.yaml
@@ -102,9 +107,14 @@ Prometheus plugin; Grafana and Alertmanager are not installed.
 
 - **Postgres** — shared database for apps that need one.
 - **Redis** — shared cache.
-- **Headlamp** — Kubernetes dashboard, installed via HelmRelease, exposed
-  through Tailscale ingress with a scoped exec/node-shell RBAC role. Includes
-  the Flux and Prometheus plugins.
+- **Headlamp** — existing Kubernetes dashboard, retained while Radar is
+  evaluated. It remains exposed through Tailscale ingress and includes the
+  Flux and Prometheus plugins.
+- **Radar** — additional Kubernetes dashboard installed via a pinned Helm
+  chart and exposed at the `radar` Tailscale hostname. Application login is
+  disabled; access relies on the private tailnet. Its default cluster-wide
+  permissions are read-only, with pod-log viewing enabled; secrets, RBAC
+  graph, exec, port-forward, and Helm write permissions are disabled.
 - **Prometheus** — one server per cluster, with persistent 4 GiB storage,
   seven-day retention, kube-state-metrics, and node-exporter. It also scrapes
   kubelet/cAdvisor metrics for pod CPU, memory, network, and filesystem charts.
@@ -237,13 +247,14 @@ Run `make help` for the full list. Highlights:
 | `reconcile-<tier>` | Forces Flux to reconcile a specific Kustomization now, e.g. `make reconcile-apps-infisical` |
 | `status-flux` | Shows all Kustomizations, HelmReleases, and sources |
 | `status-headlamp` / `creds-headlamp` | Inspect Headlamp / fetch its admin token |
+| `status-radar` | Inspect Radar pods, service, and Tailscale ingress |
 | `test` | Runs all local CI checks: yamllint, kubeconform (K8s + Flux CRD schemas), `kubectl kustomize` build validation, Flux `dependsOn` graph validation, Trivy scan |
 | `clean` | Full teardown: uninstalls Flux, deletes managed namespaces, strips lingering finalizers |
 
 ## CI (GitLab)
 
 Runs YAML lint, Kubernetes/Flux schema validation via kubeconform, Flux
-Kustomize/dependency validation, Helm template validation for Headlamp,
+Kustomize/dependency validation, Helm template validation for Headlamp and Radar,
 and a Trivy configuration scan (with accepted-risk exceptions documented
 in `.trivyignore.yaml`). The Helm job currently skips external charts
 without an explicit chart mapping; it does not template every HelmRelease

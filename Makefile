@@ -7,6 +7,7 @@ GITLAB_OWNER       ?= stackcraft
 GITLAB_REPO        ?= deployment
 GIT_BRANCH         ?= staging
 HEADLAMP_NAMESPACE ?= infrastructure
+RADAR_NAMESPACE    ?= infrastructure
 NAMESPACES_DIR     ?= namespaces
 DEPLOYMENTS_DIR    ?= deployments
 FLUX               ?= flux
@@ -46,10 +47,11 @@ help:
 	@echo "  install-test-tools    - Install/verify local CLI tools needed by 'make test' (yamllint, kubeconform, trivy, PyYAML)"
 	@echo "  setup-kind-lb         - Install MetalLB and configure the production-simulation VIP pool"
 	@echo "  apply-test-secrets    - Apply test credentials after namespaces exist when APPLY_TEST_SECRETS=true"
-	@echo "  reconcile-<tier>      - Force Flux to reconcile now (namespaces|infra-postgres|infra-redis|apps-infisical|apps-vaultwarden)"
+	@echo "  reconcile-<tier>      - Force Flux to reconcile now (e.g. namespaces, infra-radar, apps-infisical)"
 	@echo "  setup-prerequisites   - Add all Helm repos and install cluster prerequisites (Reflector)"
 	@echo "  status-flux           - Check status of all Flux Kustomizations, HelmReleases, and sources"
 	@echo "  status-headlamp       - Check status of Headlamp pods, service, and ingress (deployed via Flux HelmRelease)"
+	@echo "  status-radar          - Check status of Radar pods, service, and Tailscale ingress"
 	@echo "  status-namespaces     - Check status of managed namespaces"
 	@echo "  test                  - Run all local CI checks (lint, schema + Flux CRD validation, Flux build/graph validation, security scan)"
 	@echo "  uninstall-flux        - Remove Flux controllers and CRDs (does NOT remove already-applied workloads)"
@@ -191,14 +193,17 @@ reconcile-%: check-cluster ## Force Flux to reconcile a specific tier now, e.g. 
 	@$(FLUX) reconcile kustomization $* --with-source
 
 # ==============================================================================
-# Headlamp Dashboard (deployed via Flux HelmRelease — see deployments/infrastructure/headlamp/)
+# Kubernetes Dashboards (deployed via Flux HelmReleases)
 # Install/delete are owned by Flux's reconcile loop; these targets are for local
 # inspection only.
 # ==============================================================================
-.PHONY: status-headlamp creds-headlamp
+.PHONY: status-headlamp status-radar creds-headlamp
 
 status-headlamp: check-cluster
 	@$(KUBECTL) get pods,svc,ingress -n $(HEADLAMP_NAMESPACE)
+
+status-radar: check-cluster
+	@$(KUBECTL) get pods,svc,ingress -n $(RADAR_NAMESPACE) -l app.kubernetes.io/instance=radar
 
 creds-headlamp: check-cluster
 	@echo "Headlamp Admin Bearer Token:"
