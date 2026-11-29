@@ -127,7 +127,9 @@ Tailscale proxy rather than the original tailnet client.
   clusters. Production uses its existing Infisical identity; staging uses its
   existing Vaultwarden identity, which must be allowed to authenticate the
   `radar` ServiceAccount in the `infrastructure` namespace and read
-  `RADAR_PASSWD` from the production project. Anyone who can authenticate to
+  `RADAR_PASSWD` from the production project. Radar's ServiceAccount is bound
+  to Kubernetes' `system:auth-delegator` role so Infisical Kubernetes auth can
+  validate its token. Anyone who can authenticate to
   Radar can see all cluster Secret data. It can read cluster Secrets, including
   Helm release records, and inspect RBAC, admission configuration, node runtime,
   logs, and metrics. It is not granted pod exec, port-forward, or Helm write
