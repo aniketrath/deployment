@@ -20,6 +20,10 @@ spec:
       containers:
         - name: psql-bootstrap
           image: postgres:15-alpine
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

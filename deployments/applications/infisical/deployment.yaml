@@ -25,8 +25,12 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: hostname-discovery
-          image: curlimages/curl:latest
+          image: curlimages/curl@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
           command: ["/bin/sh", "/scripts/discover.sh"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

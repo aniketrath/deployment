@@ -8,7 +8,6 @@ spec:
   tls:
     - hosts:
         - immich
-      secretName: immich-tls-cert
   rules:
     - host: immich
       http:
