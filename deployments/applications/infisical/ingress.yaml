@@ -8,7 +8,6 @@ spec:
   tls:
     - hosts:
         - infisical
-      secretName: infisical-tls-cert
   rules:
     - http:
         paths:

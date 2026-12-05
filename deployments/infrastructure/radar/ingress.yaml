@@ -8,7 +8,6 @@ spec:
   tls:
     - hosts:
         - radar
-      secretName: radar-tls-cert
   rules:
     - host: radar
       http:

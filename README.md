@@ -171,7 +171,9 @@ Tailscale proxy rather than the original tailnet client.
   include legitimate uses that should be reviewed before considering
   enforcement.
 - **Tailscale operator** — provides the `tailscale` IngressClass used by
-  every app/infra ingress in this repo instead of a public load balancer.
+  every app/infra ingress in this repo instead of a public load balancer. It
+  provisions TLS certificates for these Ingresses; do not set `tls[].secretName`
+  unless the Ingress is intentionally using a Kubernetes TLS Secret.
 
 ### Applications (`applications` namespace)
 

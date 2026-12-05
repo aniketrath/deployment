@@ -8,7 +8,6 @@ spec:
   tls:
     - hosts:
         - vault
-      secretName: vault-tls-cert
   rules:
     - http:
         paths:
