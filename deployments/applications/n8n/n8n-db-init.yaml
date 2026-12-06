@@ -4,7 +4,7 @@ metadata:
   name: n8n-db-init
   namespace: applications
   annotations:
-    kustomize.toolkit.fluxcd.io/force: "true"
+    kustomize.toolkit.fluxcd.io/force: enabled
 spec:
   template:
     metadata:
